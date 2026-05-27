@@ -1,6 +1,30 @@
 @extends('layouts.app')
 
 @section('content')
+<style>
+    .order-search-form {
+        max-width: 20vw;
+        margin-bottom: 10px;
+    }
+
+    @media (max-width: 1024px) {
+        .order-search-form {
+            max-width: 32vw;
+        }
+    }
+
+    @media (max-width: 768px) {
+        .order-search-form {
+            max-width: 55vw;
+        }
+    }
+
+    @media (max-width: 640px) {
+        .order-search-form {
+            max-width: 82vw;
+        }
+    }
+</style>
 <main class="w-full min-w-0 px-4 py-8 text-sm relative" x-data="ordersPage()" x-init="init()">
     <div class="flex justify-center mb-6">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 264.57 18.51" width="240">
@@ -10,6 +34,24 @@
     <div class="flex justify-center mb-6">
         <p class="text-slate-500 text-xs mb-4" x-text="activeTab === 'ready-to-pack' ? 'Paid open orders ready to be packed.' : activeTab === 'ready-for-pickup' ? 'Open orders ready for pickup.' : activeTab === 'on-hold' ? 'Orders tagged with On-hold.' : activeTab === 'upcoming' ? 'Open not-paid orders and not fully available orders.' : 'Closed/archived orders from the last 2 months in Shopify.'"></p>
     </div>
+    <form class="order-search-form flex w-full overflow-hidden rounded-md shadow-sm" @submit.prevent="focusSearchResultTab()">
+        <label for="order-search" class="sr-only">Search orders</label>
+        <input
+            id="order-search"
+            type="search"
+            x-model="searchQuery"
+            @input.debounce.200ms="focusSearchResultTab()"
+            placeholder="Search"
+            class="h-8 min-w-0 flex-1 rounded-l-md border border-r-0 border-gray-300 bg-white px-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-gray-400 focus:ring-0"
+        >
+        <button
+            type="submit"
+            class="flex h-8 w-8 shrink-0 items-center justify-center rounded-r-md bg-gray-800 text-white transition-colors hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-400 focus:ring-offset-2"
+            aria-label="Search orders"
+        >
+            <x-heroicon-o-magnifying-glass class="h-3.5 w-3.5" />
+        </button>
+    </form>
     <div class="flex gap-6 mb-4 border-b border-slate-200">
         {{-- Pick & Pack tab deactivated; restore button to re-enable --}}
         {{--
@@ -84,10 +126,13 @@
                     @include('partials.order-row-pick')
                 </template>
                 <tbody>
-                    <tr x-show="activeTab === 'ready-to-pack' && !readyToPackLoading && !readyToPackError && readyToPackFilteredAndSorted.length === 0">
+                    <tr x-show="activeTab === 'ready-to-pack' && !readyToPackLoading && !readyToPackError && searchActive && readyToPackOrdersToShow.length === 0">
+                        <td colspan="11" class="px-4 py-6 text-center text-slate-500 text-xs">No orders match your search.</td>
+                    </tr>
+                    <tr x-show="activeTab === 'ready-to-pack' && !readyToPackLoading && !readyToPackError && !searchActive && readyToPackFilteredAndSorted.length === 0">
                         <td colspan="11" class="px-4 py-6 text-center text-slate-500 text-xs">No paid orders to pack.</td>
                     </tr>
-                    <tr x-show="activeTab === 'ready-to-pack' && !readyToPackLoading && !readyToPackError && readyToPackFilteredAndSorted.length > 0 && readyToPackOrdersToShow.length === 0">
+                    <tr x-show="activeTab === 'ready-to-pack' && !readyToPackLoading && !readyToPackError && !searchActive && readyToPackFilteredAndSorted.length > 0 && readyToPackOrdersToShow.length === 0">
                         <td colspan="11" class="px-4 py-6 text-center text-slate-500 text-xs">Paid orders not available yet.</td>
                     </tr>
                 </tbody>
@@ -106,7 +151,10 @@
                     @include('partials.order-row-pick')
                 </template>
                 <tbody>
-                    <tr x-show="activeTab === 'ready-for-pickup' && !readyForPickupLoading && !readyForPickupError && readyForPickupFilteredAndSorted.length === 0">
+                    <tr x-show="activeTab === 'ready-for-pickup' && !readyForPickupLoading && !readyForPickupError && searchActive && readyForPickupOrdersToShow.length === 0">
+                        <td colspan="11" class="px-4 py-6 text-center text-slate-500 text-xs">No orders match your search.</td>
+                    </tr>
+                    <tr x-show="activeTab === 'ready-for-pickup' && !readyForPickupLoading && !readyForPickupError && !searchActive && readyForPickupFilteredAndSorted.length === 0">
                         <td colspan="11" class="px-4 py-6 text-center text-slate-500 text-xs">No ready for pickup orders in the last 2 months.</td>
                     </tr>
                 </tbody>
@@ -126,7 +174,10 @@
                     @include('partials.order-row-pick')
                 </template>
                 <tbody>
-                    <tr x-show="activeTab === 'on-hold' && !onHoldLoading && !onHoldError && onHoldFilteredAndSorted.length === 0">
+                    <tr x-show="activeTab === 'on-hold' && !onHoldLoading && !onHoldError && searchActive && onHoldOrdersToShow.length === 0">
+                        <td colspan="11" class="px-4 py-6 text-center text-slate-500 text-xs">No orders match your search.</td>
+                    </tr>
+                    <tr x-show="activeTab === 'on-hold' && !onHoldLoading && !onHoldError && !searchActive && onHoldFilteredAndSorted.length === 0">
                         <td colspan="11" class="px-4 py-6 text-center text-slate-500 text-xs">No on hold orders or non-available orders in the last 2 months.</td>
                     </tr>
                 </tbody>
@@ -147,7 +198,10 @@
                     @include('partials.order-row-pick')
                 </template>
                 <tbody>
-                    <tr x-show="activeTab === 'upcoming' && !upcomingLoading && !upcomingError && upcomingFilteredAndSorted.length === 0">
+                    <tr x-show="activeTab === 'upcoming' && !upcomingLoading && !upcomingError && searchActive && upcomingOrdersToShow.length === 0">
+                        <td colspan="11" class="px-4 py-6 text-center text-slate-500 text-xs">No orders match your search.</td>
+                    </tr>
+                    <tr x-show="activeTab === 'upcoming' && !upcomingLoading && !upcomingError && !searchActive && upcomingFilteredAndSorted.length === 0">
                         <td colspan="11" class="px-4 py-6 text-center text-slate-500 text-xs">No upcoming orders in the last 2 months.</td>
                     </tr>
                 </tbody>
@@ -168,7 +222,10 @@
                     @include('partials.order-row-shipped')
                 </template>
                 <tbody>
-                    <tr x-show="activeTab === 'shipped' && !shippedLoading && !shippedError && sortedShippedOrders.length === 0">
+                    <tr x-show="activeTab === 'shipped' && !shippedLoading && !shippedError && searchActive && shippedOrdersToShow.length === 0">
+                        <td colspan="8" class="px-4 py-6 text-center text-slate-500 text-xs">No orders match your search.</td>
+                    </tr>
+                    <tr x-show="activeTab === 'shipped' && !shippedLoading && !shippedError && !searchActive && sortedShippedOrders.length === 0">
                         <td colspan="8" class="px-4 py-6 text-center text-slate-500 text-xs">No archived orders in the last 2 months.</td>
                     </tr>
                 </tbody>
@@ -218,6 +275,7 @@
             shippedLoading: false,
             error: null,
             shippedError: null,
+            searchQuery: '',
             activeTab: 'ready-to-pack',
             tabBeforeOnHold: 'upcoming',
             expandedIds: {},
@@ -258,6 +316,116 @@
                 return tags.some((tag) =>
                     this.normalizeStatusValue(tag) === 'on_hold'
                 );
+            },
+
+            get searchActive() {
+                return this.searchQuery.trim() !== '';
+            },
+
+            applyOrderSearch(orders) {
+                if (!this.searchActive) {
+                    return orders;
+                }
+
+                return orders.filter((order) => this.orderMatchesSearch(order));
+            },
+
+            searchBaseOrdersForTab(tab) {
+                if (tab === 'ready-to-pack') {
+                    return this.readyToPackFilteredAndSorted.filter((o) => this.isAllProductsAvailable(o));
+                }
+
+                if (tab === 'ready-for-pickup') {
+                    return this.readyForPickupFilteredAndSorted;
+                }
+
+                if (tab === 'on-hold') {
+                    return this.onHoldFilteredAndSorted;
+                }
+
+                if (tab === 'upcoming') {
+                    return this.upcomingFilteredAndSorted;
+                }
+
+                if (tab === 'shipped') {
+                    return this.sortedShippedOrders;
+                }
+
+                return [];
+            },
+
+            searchResultCountForTab(tab) {
+                return this.applyOrderSearch(this.searchBaseOrdersForTab(tab)).length;
+            },
+
+            focusSearchResultTab() {
+                if (!this.searchActive || this.searchResultCountForTab(this.activeTab) > 0) {
+                    return;
+                }
+
+                const targetTab = [
+                    'ready-to-pack',
+                    'ready-for-pickup',
+                    'on-hold',
+                    'upcoming',
+                    'shipped',
+                ].find((tab) => this.searchResultCountForTab(tab) > 0);
+
+                if (!targetTab || targetTab === this.activeTab) {
+                    return;
+                }
+
+                this.activeTab = targetTab;
+            },
+
+            orderMatchesSearch(order) {
+                const rawQuery = this.searchQuery.trim().toLowerCase();
+                const normalizedQuery = this.normalizeSearchText(rawQuery);
+                if (rawQuery === '') {
+                    return true;
+                }
+
+                const tags = Array.isArray(order.tags) ? order.tags : String(order.tags ?? '').split(',');
+                const billing = order.billing_address || {};
+                const shipping = order.shipping_address || {};
+                const orderName = String(order.name ?? '');
+                const orderNumber = String(order.order_number ?? '');
+                const shopifyId = String(order.id ?? '');
+                const values = [
+                    orderName,
+                    orderName.replace(/^#/, ''),
+                    orderNumber,
+                    orderNumber !== '' ? `#${orderNumber}` : '',
+                    shopifyId,
+                    shopifyId !== '' ? `gid://shopify/Order/${shopifyId}` : '',
+                    order.email,
+                    billing.first_name,
+                    billing.last_name,
+                    [billing.first_name, billing.last_name].filter(Boolean).join(' '),
+                    shipping.first_name,
+                    shipping.last_name,
+                    [shipping.first_name, shipping.last_name].filter(Boolean).join(' '),
+                    ...tags,
+                ];
+                const rawHaystack = values
+                    .filter((value) => value !== null && value !== undefined)
+                    .join(' ')
+                    .toLowerCase();
+                const normalizedHaystack = this.normalizeSearchText(rawHaystack);
+                const digitQuery = rawQuery.replace(/\D/g, '');
+                const digitHaystack = rawHaystack.replace(/\D/g, '');
+
+                return rawHaystack.includes(rawQuery) ||
+                    (normalizedQuery !== '' && normalizedHaystack.includes(normalizedQuery)) ||
+                    (digitQuery !== '' && digitHaystack.includes(digitQuery));
+            },
+
+            normalizeSearchText(value) {
+                return String(value ?? '')
+                    .toLowerCase()
+                    .replace(/[^a-z0-9]+/g, ' ')
+                    .replace(/\s+/g, ' ')
+                    .trim();
             },
 
             normalizeStatusValue(value) {
@@ -478,23 +646,25 @@
             */
             get shippedOrdersToShow() {
                 if (this.activeTab !== 'shipped' || this.shippedLoading || this.shippedError) return [];
-                return this.sortedShippedOrders;
+                return this.applyOrderSearch(this.sortedShippedOrders);
             },
             get readyToPackOrdersToShow() {
                 if (this.activeTab !== 'ready-to-pack' || this.readyToPackLoading || this.readyToPackError) return [];
-                return this.readyToPackFilteredAndSorted.filter((o) => this.isAllProductsAvailable(o));
+                return this.applyOrderSearch(
+                    this.readyToPackFilteredAndSorted.filter((o) => this.isAllProductsAvailable(o))
+                );
             },
             get readyForPickupOrdersToShow() {
                 if (this.activeTab !== 'ready-for-pickup' || this.readyForPickupLoading || this.readyForPickupError) return [];
-                return this.readyForPickupFilteredAndSorted;
+                return this.applyOrderSearch(this.readyForPickupFilteredAndSorted);
             },
             get onHoldOrdersToShow() {
                 if (this.activeTab !== 'on-hold' || this.onHoldLoading || this.onHoldError) return [];
-                return this.onHoldFilteredAndSorted;
+                return this.applyOrderSearch(this.onHoldFilteredAndSorted);
             },
             get upcomingOrdersToShow() {
                 if (this.activeTab !== 'upcoming' || this.upcomingLoading || this.upcomingError) return [];
-                return this.upcomingFilteredAndSorted;
+                return this.applyOrderSearch(this.upcomingFilteredAndSorted);
             },
 
             get mutationsEnabled() {
