@@ -232,8 +232,17 @@ new #[Layout('layouts.app')] class extends Component
                 {{ __('No') }}
             </x-secondary-button>
 
-            <x-primary-button class="ms-3">
-                {{ __('Yes, restore') }}
+            <x-primary-button
+                class="ms-3"
+                wire:loading.attr="disabled"
+                wire:target="restoreUserConfirmed"
+            >
+                <span wire:loading.remove wire:target="restoreUserConfirmed">
+                    {{ __('Yes, restore') }}
+                </span>
+                <span wire:loading wire:target="restoreUserConfirmed">
+                    {{ __('Restoring...') }}
+                </span>
             </x-primary-button>
         </div>
     </form>

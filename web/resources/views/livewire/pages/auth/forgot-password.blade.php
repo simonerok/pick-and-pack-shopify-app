@@ -76,8 +76,16 @@ new #[Layout('layouts.guest')] class extends Component
         </div>
 
         <div class="flex items-center justify-end mt-4">
-            <x-primary-button>
-                {{ __('Send Reset Link') }}
+            <x-primary-button
+                wire:loading.attr="disabled"
+                wire:target="sendPasswordResetLink"
+            >
+                <span wire:loading.remove wire:target="sendPasswordResetLink">
+                    {{ __('Send Reset Link') }}
+                </span>
+                <span wire:loading wire:target="sendPasswordResetLink">
+                    {{ __('Sending...') }}
+                </span>
             </x-primary-button>
         </div>
     </form>
