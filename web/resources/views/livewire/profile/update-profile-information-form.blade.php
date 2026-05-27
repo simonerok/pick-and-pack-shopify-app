@@ -105,7 +105,17 @@ new class extends Component
         </div>
 
         <div class="flex items-center gap-4">
-            <x-primary-button>{{ __('Save') }}</x-primary-button>
+            <x-primary-button
+                wire:loading.attr="disabled"
+                wire:target="updateProfileInformation"
+            >
+                <span wire:loading.remove wire:target="updateProfileInformation">
+                    {{ __('Save') }}
+                </span>
+                <span wire:loading wire:target="updateProfileInformation">
+                    {{ __('Saving...') }}
+                </span>
+            </x-primary-button>
 
             <x-action-message class="me-3" on="profile-updated">
                 {{ __('Saved.') }}
