@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -63,6 +64,55 @@ class BackendRoutesAndErrorHandlingTest extends TestCase
             ->assertJsonPath('integration_status.shopify.status', 'loaded')
             ->assertJsonPath('integration_status.sources.business_central.status', 'disabled')
             ->assertJsonPath('integration_status.sources.webshipper.status', 'disabled');
+    }
+
+    public function test_shopify_order_tab_success_response_is_cached_briefly(): void
+    {
+        $this->useShopifyTestConfig();
+        Http::fakeSequence($this->shopifyGraphqlUrl())
+            ->push($this->ordersResponse([
+                $this->shopifyOrderNode([
+                    'id' => 'gid://shopify/Order/555',
+                    'name' => '#1555',
+                    'number' => 1555,
+                ]),
+            ]));
+
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->getJson('/api/shopify/orders?view=ready-to-pack')
+            ->assertOk()
+            ->assertJsonPath('orders.0.id', 555);
+
+        $this->actingAs($user)
+            ->getJson('/api/shopify/orders?view=ready-to-pack')
+            ->assertOk()
+            ->assertJsonPath('orders.0.id', 555);
+
+        Http::assertSentCount(1);
+    }
+
+    public function test_shopify_order_tab_errors_are_not_cached(): void
+    {
+        $this->useShopifyTestConfig();
+        Http::fakeSequence($this->shopifyGraphqlUrl())
+            ->push(['data' => []])
+            ->push($this->emptyOrdersResponse());
+
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->getJson('/api/shopify/orders?view=ready-to-pack')
+            ->assertStatus(500)
+            ->assertJsonPath('ok', false);
+
+        $this->actingAs($user)
+            ->getJson('/api/shopify/orders?view=ready-to-pack')
+            ->assertOk()
+            ->assertJsonPath('orders', []);
+
+        Http::assertSentCount(2);
     }
 
     public function test_on_hold_orders_are_loaded_with_shopify_tag_query(): void
@@ -260,6 +310,9 @@ class BackendRoutesAndErrorHandlingTest extends TestCase
 
     private function useShopifyTestConfig(): void
     {
+        config(['cache.default' => 'array']);
+        Cache::store('array')->flush();
+
         $this->setEnv('SHOPIFY_STORE_DOMAIN', 'test-shop.myshopify.com');
         $this->setEnv('SHOPIFY_ACCESS_TOKEN', 'test-token');
         $this->setEnv('SHOPIFY_API_VERSION', '2025-10');
