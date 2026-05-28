@@ -299,6 +299,20 @@ The order UI should not show raw technical errors such as GraphQL messages, API 
 
 The original technical exception is still kept for debugging through Laravel logs, Telescope, and activity logs where relevant.
 
+### Shopify webhook foundation
+
+The app includes a basic Shopify webhook endpoint at `POST /api/webhooks`.
+
+This is an MVP/foundation implementation. It verifies Shopify's HMAC signature, stores the received event in `shopify_webhook_events`, and logs a short message for debugging. It does not yet update the order UI in real time; the order tabs still fetch current order data from Shopify when loaded or refreshed.
+
+Useful future webhook topics for this app include:
+
+- `orders/create`
+- `orders/updated`
+- `orders/cancelled`
+
+The webhook foundation can later be used to trigger order sync, update local order status, or show a "last received Shopify event" indicator.
+
 ### Test mode
 
 The app runs in **test** or **production** mode based on `VITE_APP_STATUS` in `web/.env`:
