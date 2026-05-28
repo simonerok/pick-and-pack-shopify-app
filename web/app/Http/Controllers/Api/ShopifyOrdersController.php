@@ -6,28 +6,22 @@ use App\Http\Controllers\Controller;
 use App\Services\ShopifyOrdersService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 class ShopifyOrdersController extends Controller
 {
+    private const ORDER_TAB_CACHE_SECONDS = 15;
+
     public function index(Request $request): JsonResponse
     {
         try {
             set_time_limit(120);
-            $view = $request->query('view');
-            if ($view === 'ready-to-pack') {
-                $data = ShopifyOrdersService::fetchOrdersReadyToPack();
-            } elseif ($view === 'ready-for-pickup') {
-                $data = ShopifyOrdersService::fetchOrdersReadyForPickup();
-            } elseif ($view === 'on-hold') {
-                $data = ShopifyOrdersService::fetchOrdersOnHold();
-            } elseif ($view === 'upcoming') {
-                $data = ShopifyOrdersService::fetchOrdersUpcoming();
-            } elseif ($request->query('archived') === 'true') {
-                $data = ShopifyOrdersService::fetchOrders(true);
-            } else {
-                $data = ShopifyOrdersService::fetchOrders(false);
-            }
+            $data = Cache::remember(
+                self::orderTabCacheKey($request),
+                now()->addSeconds(self::ORDER_TAB_CACHE_SECONDS),
+                static fn(): array => self::fetchOrderTabData($request)
+            );
 
             return response()->json($data);
         } catch (Throwable $e) {
@@ -44,6 +38,7 @@ class ShopifyOrdersController extends Controller
     {
         try {
             ShopifyOrdersService::addOnHoldTagToOrder($orderId);
+            self::clearOrderTabCache();
 
             return response()->json(['ok' => true]);
         } catch (Throwable $e) {
@@ -60,6 +55,7 @@ class ShopifyOrdersController extends Controller
     {
         try {
             ShopifyOrdersService::removeOnHoldTagFromOrder($orderId);
+            self::clearOrderTabCache();
 
             return response()->json(['ok' => true]);
         } catch (Throwable $e) {
@@ -79,6 +75,7 @@ class ShopifyOrdersController extends Controller
         ]);
         try {
             ShopifyOrdersService::readyOrderForPickup((string) $request->input('fulfillment_order_id'));
+            self::clearOrderTabCache();
             return response()->json(['ok' => true]);
         } catch (Throwable $e) {
             return self::errorResponse(
@@ -97,6 +94,7 @@ class ShopifyOrdersController extends Controller
         ]);
         try {
             ShopifyOrdersService::markOrderAsPickedUp((string) $request->input('fulfillment_order_id'));
+            self::clearOrderTabCache();
             return response()->json(['ok' => true]);
         } catch (Throwable $e) {
             return self::errorResponse(
@@ -105,6 +103,59 @@ class ShopifyOrdersController extends Controller
                 'The pickup status could not be updated. Please check the app permissions and try again.',
                 422
             );
+        }
+    }
+
+    private static function fetchOrderTabData(Request $request): array
+    {
+        $view = $request->query('view');
+        if ($view === 'ready-to-pack') {
+            return ShopifyOrdersService::fetchOrdersReadyToPack();
+        }
+
+        if ($view === 'ready-for-pickup') {
+            return ShopifyOrdersService::fetchOrdersReadyForPickup();
+        }
+
+        if ($view === 'on-hold') {
+            return ShopifyOrdersService::fetchOrdersOnHold();
+        }
+
+        if ($view === 'upcoming') {
+            return ShopifyOrdersService::fetchOrdersUpcoming();
+        }
+
+        if ($request->query('archived') === 'true') {
+            return ShopifyOrdersService::fetchOrders(true);
+        }
+
+        return ShopifyOrdersService::fetchOrders(false);
+    }
+
+    private static function orderTabCacheKey(Request $request): string
+    {
+        $view = (string) ($request->query('view') ?: ($request->query('archived') === 'true' ? 'archived' : 'default'));
+
+        return self::orderTabCacheKeyForView($view);
+    }
+
+    private static function orderTabCacheKeyForView(string $view): string
+    {
+        $parts = [
+            (string) env('SHOPIFY_STORE_DOMAIN', 'unknown-shop'),
+            (string) env('SHOPIFY_API_VERSION', ''),
+            (string) env('SHOPIFY_ORDERS_LOAD_EXTERNAL_DATA', 'false'),
+            (string) env('VITE_APP_STATUS', 'test'),
+            $view,
+        ];
+
+        return 'shopify_orders_tab:' . md5(implode('|', $parts));
+    }
+
+    private static function clearOrderTabCache(): void
+    {
+        foreach (['default', 'ready-to-pack', 'ready-for-pickup', 'on-hold', 'upcoming', 'archived'] as $view) {
+            Cache::forget(self::orderTabCacheKeyForView($view));
         }
     }
 

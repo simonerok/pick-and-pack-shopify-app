@@ -342,6 +342,7 @@ The app runs in **test** or **production** mode based on `VITE_APP_STATUS` in `w
 - On page open, the app calls `GET /api/shopify/orders?view=ready-to-pack`.
 - The API fetches open Shopify orders from the last 2 months, then filters to paid orders (`fetchOrdersReadyToPack`).
 - The result is enriched with Business Central + Webshipper data before it is returned to the UI.
+- Order tab API responses are cached briefly (about 15 seconds) to avoid repeated Shopify calls during quick reloads or tab changes. Failed responses are not cached, and mutation actions such as on-hold or pickup status updates clear the tab cache.
 - Performance updates:
     - Short-lived cache is used for expensive enrichment calls (BC sales orders, expected receipt map, BC shipment dates, Webshipper orders).
     - Business Central purchase-order line fetches run in parallel chunks instead of one-by-one.

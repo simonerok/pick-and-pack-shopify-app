@@ -254,16 +254,21 @@
         return {
             orders: [],
             shippedOrders: [],
+            shippedLoaded: false,
             readyToPackOrders: [],
+            readyToPackLoaded: false,
             readyToPackLoading: false,
             readyToPackError: null,
             readyForPickupOrders: [],
+            readyForPickupLoaded: false,
             readyForPickupLoading: false,
             readyForPickupError: null,
             onHoldOrders: [],
+            onHoldLoaded: false,
             onHoldLoading: false,
             onHoldError: null,
             upcomingOrders: [],
+            upcomingLoaded: false,
             upcomingLoading: false,
             upcomingError: null,
             shopDomain: null,
@@ -883,7 +888,7 @@
             },
 
             async loadShippedIfNeeded() {
-                if (this.shippedOrders.length > 0 || this.shippedLoading) return;
+                if (this.shippedLoaded || this.shippedLoading) return;
                 this.shippedLoading = true;
                 this.shippedError = null;
                 try {
@@ -896,6 +901,7 @@
                     const data = await this.parseJsonResponse(res);
                     if (!res.ok) throw new Error(data.error || 'Failed to load archived orders');
                     this.shippedOrders = data.orders ?? [];
+                    this.shippedLoaded = true;
                     this.applyOrderResponseMetadata(data);
                 } catch (err) {
                     this.shippedError = err?.message ?? 'Failed to load archived orders';
@@ -907,7 +913,7 @@
             },
 
             async loadReadyToPackIfNeeded() {
-                if (this.readyToPackOrders.length > 0 || this.readyToPackLoading) return;
+                if (this.readyToPackLoaded || this.readyToPackLoading) return;
                 this.readyToPackLoading = true;
                 this.readyToPackError = null;
                 try {
@@ -920,6 +926,7 @@
                     const data = await this.parseJsonResponse(res);
                     if (!res.ok) throw new Error(data.error || 'Failed to load ready-to-pack orders');
                     this.readyToPackOrders = data.orders ?? [];
+                    this.readyToPackLoaded = true;
                     this.applyOrderResponseMetadata(data);
                 } catch (err) {
                     this.readyToPackError = err?.message ?? 'Failed to load ready-to-pack orders';
@@ -931,7 +938,7 @@
             },
 
             async loadReadyForPickupIfNeeded() {
-                if (this.readyForPickupOrders.length > 0 || this.readyForPickupLoading) return;
+                if (this.readyForPickupLoaded || this.readyForPickupLoading) return;
                 this.readyForPickupLoading = true;
                 this.readyForPickupError = null;
                 try {
@@ -944,6 +951,7 @@
                     const data = await this.parseJsonResponse(res);
                     if (!res.ok) throw new Error(data.error || 'Failed to load ready for pickup orders');
                     this.readyForPickupOrders = data.orders ?? [];
+                    this.readyForPickupLoaded = true;
                     this.applyOrderResponseMetadata(data);
                 } catch (err) {
                     this.readyForPickupError = err?.message ?? 'Failed to load ready for pickup orders';
@@ -955,7 +963,7 @@
             },
 
             async loadOnHoldIfNeeded(force = false, seedOrder = null) {
-                if (!force && (this.onHoldOrders.length > 0 || this.onHoldLoading)) return;
+                if (!force && (this.onHoldLoaded || this.onHoldLoading)) return;
                 this.onHoldLoading = true;
                 this.onHoldError = null;
                 try {
@@ -972,6 +980,7 @@
                         orders = [seedOrder, ...orders];
                     }
                     this.onHoldOrders = orders;
+                    this.onHoldLoaded = true;
                     this.applyOrderResponseMetadata(data);
                 } catch (err) {
                     this.onHoldError = err?.message ?? 'Failed to load on hold orders';
@@ -1120,7 +1129,7 @@
             },
 
             async loadUpcomingIfNeeded() {
-                if (this.upcomingOrders.length > 0 || this.upcomingLoading) return;
+                if (this.upcomingLoaded || this.upcomingLoading) return;
                 this.upcomingLoading = true;
                 this.upcomingError = null;
                 try {
@@ -1133,6 +1142,7 @@
                     const data = await this.parseJsonResponse(res);
                     if (!res.ok) throw new Error(data.error || 'Failed to load upcoming orders');
                     this.upcomingOrders = data.orders ?? [];
+                    this.upcomingLoaded = true;
                     this.applyOrderResponseMetadata(data);
                 } catch (err) {
                     this.upcomingError = err?.message ?? 'Failed to load upcoming orders';
