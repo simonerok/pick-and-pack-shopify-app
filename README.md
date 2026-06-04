@@ -1,464 +1,330 @@
-# Pick & Pack – POC
+# Pick & Pack Shopify App
 
-A lightweight pick & pack app that gives users an overview of orders and order details in one place. It combines three data sources:
+Bachelor project made in collaboration with Wecode.
 
-- Shopify – order and line data (unarchived orders)
-- Webshipper – shipping and return labels
-- Business Central – source of truth for fulfillment (e.g. GIA, ship dates)
+This is a Laravel-based embedded Shopify web application for a pick and pack workflow. It runs inside Shopify Admin and gives staff a focused order overview with the most important order details in one place.
 
-Users see a single view of orders and can switch between two views: pick & pack and shipping.
+The current MVP uses **Shopify as the active data source**. **Webshipper (WS)** and **Business Central (BC)** are not live integrations in the bachelor demo. They are represented with placeholders, disabled actions and fallback states.
+
+## Project Scope
+
+- Shopify development-store data is used for products and orders.
+- The final order tabs are **Ready to pack**, **Ready for pickup**, **On hold**, **Upcoming** and **Archived**.
+- Shopify orders show customer data, products, addresses, tags, notes, payment status, fulfillment status, quantities and availability.
+- WS/BC data is shown only as placeholder, mock or unavailable data.
+- Missing WS/BC data must not break the Shopify order overview.
+- No production customer data from the client is included.
+
+## Data Sources
+
+| Source         | Status   | Use                                                                                                                               |
+| -------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Shopify        | Active   | Products, orders, order lines, customers, addresses, tags, notes, payment status, fulfillment status, inventory and availability. |
+| WS             | Not live | Placeholder/fallback for shipping, tracking, labels and return labels.                                                            |
+| BC             | Not live | Placeholder/fallback for internal order references, GIA/BC fields, dates and BC actions.                                          |
+| Local database | Active   | Users, sessions, logs, jobs, activity logs and webhook foundation events.                                                         |
+
+## Test Data
+
+- **Shopify test data**: Real records in the Shopify development store, created manually or with Artisan commands.
+- **Placeholder/mock data**: UI text showing where WS/BC values would appear, for example `BC nr: (placeholder)` and `WS nr: (placeholder)`.
+- **Unavailable data**: Missing external data shown with fallback text instead of raw technical errors.
+
+## Order Flows
+
+- **Ready to pack**: Paid, open Shopify orders that can be packed based on available product data.
+- **Ready for pickup**: Prepared UI tab for pickup workflows. True Shopify pickup orders are not seeded in this demo.
+- **On hold**: Orders with the Shopify tag `On hold`. Adding/removing this status updates Shopify directly.
+- **Upcoming**: Orders that are not ready yet, for example unpaid orders, custom line orders or unavailable products.
+- **Archived**: Closed/archived Shopify orders.
+
+Users can search by order number, customer, email or tags. Search only affects the order overview.
+
+## Shopify Mapping
+
+The app maps Shopify orders into a UI-friendly structure:
+
+- Order number, date, financial status and fulfillment status.
+- Customer, email, billing address and shipping address.
+- Line items, SKU, product type, variant, quantity, price, GIA/metafield values and availability.
+- Tags such as `On hold`, `seed` and demo-specific tags.
+- Line item properties such as gift note and ring size.
+
+WS/BC enrichment points are present in the UI, but are placeholders or disabled actions in the current demo.
 
 ## Tech Stack
 
-- Laravel 12 (PHP 8.4+)
-- Laravel Breeze (auth scaffolding)
-- Livewire + Volt
-- Tailwind CSS
-- Vite
-- Shopify API PHP library
+- Laravel 12
+- PHP 8.4+
+- Laravel Breeze
+- Blade, Livewire, Volt and Alpine.js
+- Tailwind CSS and Vite
+- Shopify API PHP library and Shopify CLI
+- SQLite
+- Redis queues
+- Laravel Horizon / Laravel queue worker
+- Laravel Telescope
+- Spatie Activity Log
+- Mailgun
+- PHPUnit
+- PHP_CodeSniffer
+
+## Requirements
+
+- PHP 8.4+
+- Composer
+- Node.js and npm
+- Shopify Partner account
+- Shopify development store
 - Shopify CLI
-- Redis (queues; required for Horizon)
-- Laravel Horizon (queue dashboard)
-- Laravel Telescope (debugging / monitoring / dashboard)
-- Spatie Laravel Activity Log (activity logging)
-- Mailgun (transactional email)
-- Typescript (minimal use frontend under web/resources/js)
+- Redis for queued emails
+- Public tunnel, for example ngrok
 
-## What this starter includes
-
-- Shopify embedded app OAuth flow (`/api/auth`, `/api/auth/callback`)
-- Laravel email/password login
-- Dashboard page behind Laravel auth
-- Logout flow back to login
-- SQLite local database setup (easy to swap for MySQL/Postgres later)
-
-## Getting started
-
-### Requirements
-
-1. You must [create a Shopify partner account](https://partners.shopify.com/signup) if you don’t have one.
-1. You must create a store for testing if you don't have one, either a [development store](https://help.shopify.com/en/partners/dashboard/development-stores#create-a-development-store) or a [Shopify Plus sandbox store](https://help.shopify.com/en/partners/dashboard/managing-stores/plus-sandbox-store).
-1. You must have [PHP](https://www.php.net/) 8.4 or higher installed.
-1. You must have [Composer](https://getcomposer.org/) installed.
-1. You must have [Node.js](https://nodejs.org/) installed.
-1. Redis must be installed and running (required for queues and Horizon).
-
-### Git clone
-
-Clone the project.
-
-NOTE: Make sure you remove the existing .git and connect it to your own repo.
-
-### Setting up
-
-These are the typical steps needed to set up a Laravel app once it's cloned:
-
-1.  From the repo root run:
-
-    ```shell
-    npm install
-    ```
-
-2.  Now switch to the `web` folder:
-
-    ```shell
-    cd web
-    ```
-
-3.  Install your composer dependencies:
-
-    ```shell
-    composer install
-    ```
-
-4.  Install laravel dependencies:
-
-    ```shell
-    npm install
-    ```
-
-5.  Create the `.env` file (still inside web/):
-
-    ```shell
-    cp .env.example .env
-    ```
-
-6.  Bootstrap the default [SQLite](https://www.sqlite.org/index.html) database and add it to your `.env` file:
-
-    ```shell
-    touch database/database.sqlite
-    ```
-
-    **NOTE**: The app uses Laravel’s default path, so you don’t need to set DB_DATABASE in .env unless you use a different path.
-
-    Use the following descriptions to fill in the rest of your .env; some values must be provided by whoever has admin access to the relevant services:
-    - APP_KEY: see the section below
-
-    - HOST: https://your-ngrok-url (without port)
-
-    - APP_URL: https://your-ngrok-url (without port)
-
-    - SHOPIFY_STORE_DOMAIN: Store hostname (e.g. `mystore.myshopify.com`). From the admin URL or Partners when opening the store.
-
-    - SHOPIFY_ACCESS_TOKEN: Admin API token.
-
-    - SHOPIFY_API_VERSION: API version, e.g. `2025-01`. Omit to use the app default.
-
-    - BC_TENANT_ID: Azure AD tenant ID from Azure portal.
-
-    - BC_CLIENT_ID: same as above just for client --> see Application (client) ID.
-
-    - BC_CLIENT_SECRET: Secret for that app also from admin access.
-
-    - BC_ENVIRONMENT: Business Central company name or display name. Used to select which BC company to use.
-
-    - BC_COMPANY_ID: Business Central company ID (GUID). If set, overrides company selection by name. Found in BC.
-
-    - WEBSHIPPER_ACCOUNT_NAME: The Webshipper account subdomain/slug (used in the API URL). Found in the Webshipper dashboard or in the URL when logged in.
-
-    - WEBSHIPPER_ACCESS_TOKEN: Webshipper API token for authentication. Created or copied from the Webshipper dashboard.
-
-    - MAIL_USERNAME: SMTP login from Mailgun. Mailgun dashboard.
-
-    - MAIL_PASSWORD: SMTP password from the same Mailgun SMTP credentials section.
-
-    - MAIL_HOST: SMTP server. For Mailgun default is `smtp.mailgun.org`.
-
-    - MAIL_PORT: Use `587` for TLS.
-
-    - MAIL_ENCRYPTION: Use `tls` for port 587.
-
-    - MAIL_FROM_ADDRESS: Sender email (e.g. `noreply@yourdomain.com`). Should be from a domain you’ve verified in Mailgun.
-
-    - MAIL_FROM_NAME: Sender display name.
-
-7.  Generate an `APP_KEY` for your app:
-
-    ```shell
-    php artisan key:generate
-    ```
-
-8.  Create the necessary Shopify tables in your database:
-
-        ```shell
-        php artisan migrate
-        ```
-
-    and:
-
-        ```shell
-        npm run build
-        ```
-
-And your Laravel app is ready to run! You can now switch back to your app's root folder to continue:
-
-```shell
-cd ..
-```
-
-### Configure the env file in web/.env if not already set:
-
-- Set the absolute path for the database, e.g. `DB_DATABASE=database/database.sqlite`. Or remove the line to make laravel choose the default path.
-
-9. Configure embedded session/cookies (still in web/.env):
-
-    SESSION_DRIVER=file
-    SESSION_SECURE_COOKIE=true
-    SESSION_SAME_SITE=none
-
-### Local Development
-
-[The Shopify CLI](https://shopify.dev/docs/apps/tools/cli) connects to an app in your Partners dashboard.
-It provides environment variables, runs commands in parallel, and updates application URLs for easier development.
-
-You can develop locally using your preferred Node.js package manager.
-Run one of the following commands from the root of your app:
-
-Option 1: Use npm
-
-```shell
-npm run dev
-```
-
-Option 2: Use your own tunnel (ngrok)
-
-1. Start the tunnel in your normal terminal
-
-```shell
-ngrok http 3000
-```
-
-2. Copy the HTTPS URL from ngrok
-
-3. In web/ .env, set:
-   HOST=https://your-subdomain.ngrok-free.app
-
-4. From the app root, run:
-
-```shell
-   shopify app dev --tunnel-url https://your-subdomain.ngrok-free.app:3000
-```
-
-or
-
-```shell
-npm run dev -- --tunnel-url https://your-subdomain.ngrok-free.app:3000
-```
-
-Open the Preview URL from the terminal (from the terminal press p), then you can start development.
-
-To use the login setup create a quick test user:
-
-```shell
-cd web
-```
-
-```shell
-php artisan tinker
-```
-
-Then add this:
-
-```shell
-\App\Models\User::updateOrCreate(
-['email' => 'example@email.com'],
-['name' => 'Admin', 'password' => 'Some password']
-);
-```
-
-Then exit.
-
-## Link This Repo to Your Shopify App (if not linked)
-
-If Shopify CLI shows an error like “no app is linked”, “config not linked”, or opens the wrong app, re-link this project to your app config.
+## Setup
 
 From the project root:
 
 ```shell
-shopify app config link
+npm install
 ```
 
-# Application Features
+From `web`:
 
-## Shopify Embedded App Behavior
+```shell
+cd web
+composer install
+npm install
+cp .env.example .env
+php artisan key:generate
+New-Item -ItemType File database/database.sqlite
+php artisan migrate
+npm run build
+```
 
-### Authentication Flow
+Create the SQLite file with:
 
-1. The app is launched inside Shopify Admin (embedded context).
-2. Shopify app authentication is initiated through `/api/auth` and completed via `/api/auth/callback`.
-3. After Shopify authentication, users authenticate in the app with Laravel auth (email/password).
-4. The app preserves Shopify context parameters (`shop`, `host`, `embedded`) across redirects (login/logout), so users return to the embedded app correctly.
+```shell
+touch database/database.sqlite
+```
 
-### Authorization Model
+## Environment
 
-- **Application-level roles** are stored on `users.role`:
-    - `super_admin`
-    - `coworker`
-- `super_admin` users can access coworker management flows (invite/list/restore).
-- Route access is protected by Laravel `auth` middleware.
-- Horizon and Telescope dashboard access is controlled by the `viewHorizon` gate (`app/Providers/HorizonServiceProvider.php`) and the `viewTelescope` gate (`app/Providers/TelescopeServiceProvider.php`) respectively.
-
-### Embedded App Notes
-
-- The app is designed to run embedded in Shopify Admin with App Bridge-compatible behavior.
-- Session/cookie settings must support embedded usage (secure cookie + same-site requirements).
-- For local tunnel development (ngrok/Shopify CLI), use publicly reachable URLs for user-facing links (for example, password reset links in emails).
-
-## Order data and data sources
-
-The main dashboard shows orders in a single view. Data is combined from three sources:
-
-- **Shopify** – Order and line item data (unarchived orders) via the Storefront/Admin API. Requires `SHOPIFY_STORE_DOMAIN` and `SHOPIFY_ACCESS_TOKEN` (or OAuth session) in `.env`.
-- **Webshipper** – Shipping and return label information. Used to create and display labels. Requires `WEBSHIPPER_ACCOUNT_NAME` and `WEBSHIPPER_ACCESS_TOKEN`. When not configured or in test mode, label creation is disabled.
-- **Business Central** – Fulfillment data (e.g. GIA, ship dates) as source of truth. Used to read and write order lines. Requires `BC_TENANT_ID`, `BC_CLIENT_ID`, `BC_CLIENT_SECRET` (and optionally `BC_ENVIRONMENT`, `BC_COMPANY_ID`, `BC_COMPANY_NAME`). When not configured or in test mode, writing to BC is disabled.
-
-Users can switch between **pick & pack** and **shipping** views. If a source is not configured in `.env`, that data is omitted or disabled in the UI.
-
-### Demo data and placeholder integration values
-
-For the bachelor/demo setup, Shopify orders are loaded from the connected Shopify development store. This means orders shown in the UI are Shopify development-store records, even when they were created by the seed scripts.
-
-Business Central and Webshipper data may be missing in the demo setup. When no live external record is linked, the UI shows short placeholder references such as:
-
-- `BC: number from BC (placeholder)`
-- `WS: number from Webshipper (placeholder)`
-
-These placeholder labels are only UI references. They do not mean that live Business Central or Webshipper data was loaded.
-
-External order enrichment is disabled by default to keep the demo stable and avoid slow loading when BC/Webshipper data is unavailable:
+Important values in `web/.env`:
 
 ```env
+APP_URL=https://your-ngrok-url
+HOST=https://your-ngrok-url
+DB_CONNECTION=sqlite
+
+SHOPIFY_STORE_DOMAIN=your-dev-store.myshopify.com
+SHOPIFY_ACCESS_TOKEN=your-admin-api-token
+SHOPIFY_API_VERSION=2026-07
+SHOPIFY_API_SECRET=your-shopify-app-secret
+
 SHOPIFY_ORDERS_LOAD_EXTERNAL_DATA=false
+VITE_APP_STATUS=Test
+
+SESSION_DRIVER=file
+SESSION_SECURE_COOKIE=true
+SESSION_SAME_SITE=none
+
+TELESCOPE_ENABLED=true
+ACTIVITY_LOGGER_ENABLED=true
 ```
 
-Set it to `true` only when real Business Central/Webshipper credentials are configured and live integration data should be loaded. Write/create behavior is described separately in [Test mode](#test-mode).
+WS/BC environment variables may exist, but they are not required for the bachelor demo.
 
-### User-facing error messages
+## Shopify App
 
-The order UI should not show raw technical errors such as GraphQL messages, API response bodies, or permission stack details. API endpoints map these failures to short user-facing messages, for example missing Shopify permissions or data that could not be loaded.
+Active config:
 
-The original technical exception is still kept for debugging through Laravel logs, Telescope, and activity logs where relevant.
+```shell
+shopify.app.pick-and-pack-app.toml
+```
 
-### Shopify webhook foundation
+Run the local Shopify preview:
 
-The app includes a basic Shopify webhook endpoint at `POST /api/webhooks`.
+```shell
+shopify app dev --config=pick-and-pack-app --tunnel-url https://bagginess-gentile-explore.ngrok-free.dev:80
+```
 
-This is an MVP/foundation implementation. It verifies Shopify's HMAC signature, stores the received event in `shopify_webhook_events`, and logs a short message for debugging. It does not yet update the order UI in real time; the order tabs still fetch current order data from Shopify when loaded or refreshed.
+Deploy config changes:
 
-Useful future webhook topics for this app include:
+```shell
+shopify app deploy --config shopify.app.pick-and-pack-app.toml
+```
 
-- `orders/create`
-- `orders/updated`
-- `orders/cancelled`
+When scopes change, deploy/release the new app version, reinstall the app in the development store and update `SHOPIFY_ACCESS_TOKEN`.
 
-The webhook foundation can later be used to trigger order sync, update local order status, or show a "last received Shopify event" indicator.
+## Shopify Scopes
 
-### Test mode
+```text
+read_orders
+write_orders
+read_products
+write_products
+read_inventory
+write_inventory
+read_locations
+read_merchant_managed_fulfillment_orders
+write_merchant_managed_fulfillment_orders
+```
 
-The app runs in **test** or **production** mode based on `VITE_APP_STATUS` in `web/.env`:
+## Test User
 
-- **Test (default)** – If `VITE_APP_STATUS` is unset or not exactly `Production` (case-insensitive), the app is in test mode. In test mode:
-    - **Webshipper:** Label and return-label creation are disabled (no real API calls that create labels for now).
-    - **Business Central:** Creating or updating order lines is disabled (no writes to BC).
-    - Orders and read-only data from Shopify/Webshipper/BC can still be shown; only write/create actions are blocked.
-- **Production** – Set `VITE_APP_STATUS=Production` to allow label creation and Business Central writes. Use this only when you intend to create real labels and update BC.
-  The current mode is shown in the UI (in the navigation). Logic lives in `App\Services\AppStatus` (backend) and `resources/js/lib/app-status.ts` (frontend).
+Create a local admin user:
 
-### On hold (Shopify tag)
+```shell
+cd web
+php artisan tinker
+```
 
-**What it does**
+```php
+\App\Models\User::updateOrCreate(
+    ['email' => 'example@email.com'],
+    [
+        'name' => 'Admin',
+        'password' => bcrypt('password'),
+        'role' => 'super_admin',
+    ]
+);
+```
 
-- Lets you mark an order as **on hold** from the **Ready to pack**, **Ready for pickup**, and **Upcoming** tabs.
-- Shows those orders on the **On hold** tab and add the tag to the order in Shopify.
-- Lets you **remove** the on-hold tag from the **On hold** tab.
+## Shopify Test Data
 
-**How it works**
+All seed commands create real records in the connected Shopify development store. Run dry-run first.
 
-- The app uses Shopify’s order tag **`On hold`**. Adding or removing on hold updates that tag in Shopify.
-- The **On hold** tab lists orders that have this tag, so the view matches Shopify and stays correct after a refresh.
+Seed products:
 
-### Ready to pack loading flow
+```shell
+php artisan shopify:seed-test-products --dry-run --count=5
+php artisan shopify:seed-test-products --count=5
+```
 
-- On page open, the app calls `GET /api/shopify/orders?view=ready-to-pack`.
-- The API fetches open Shopify orders from the last 2 months, then filters to paid orders (`fetchOrdersReadyToPack`).
-- The result is enriched with Business Central + Webshipper data before it is returned to the UI.
-- Order tab API responses are cached briefly (about 15 seconds) to avoid repeated Shopify calls during quick reloads or tab changes. Failed responses are not cached, and mutation actions such as on-hold or pickup status updates clear the tab cache.
-- Performance updates:
-    - Short-lived cache is used for expensive enrichment calls (BC sales orders, expected receipt map, BC shipment dates, Webshipper orders).
-    - Business Central purchase-order line fetches run in parallel chunks instead of one-by-one.
-    - Webshipper orders load page 1 first, then remaining pages in parallel when needed.
+Seed mixed order states:
 
-## Laravel Horizon
+```shell
+php artisan shopify:seed-test-orders --dry-run --count=30
+php artisan shopify:seed-test-orders --count=30
+```
 
-USE THIS TO START THE HORIZON SERVER:
+Continue from a later seed plan:
+
+```shell
+php artisan shopify:seed-test-orders --start=19 --count=12
+```
+
+Seed extra **Ready to pack** demo orders:
+
+```shell
+php artisan shopify:seed-ready-to-pack-orders --dry-run --count=15
+php artisan shopify:seed-ready-to-pack-orders --count=15
+```
+
+Continue extra ready orders:
+
+```shell
+php artisan shopify:seed-ready-to-pack-orders --start=5 --count=10
+```
+
+## Test Mode
+
+The app runs in test mode unless `VITE_APP_STATUS=Production`.
+
+In test mode:
+
+- WS label and return-label creation is disabled.
+- BC create/update actions are disabled.
+- Shopify test orders can still be loaded.
+- WS/BC placeholders and fallback states are shown.
+
+## Error Handling
+
+The UI should not show raw technical errors. Shopify permission/API errors are mapped to short user-facing messages, while technical details remain available in Laravel logs, Telescope and activity logs.
+
+Missing WS/BC data is handled separately from Shopify order failure.
+
+## Webhook Foundation
+
+The app has a basic Shopify webhook receiver:
+
+```text
+POST /api/webhooks
+```
+
+It verifies Shopify HMAC signatures and stores received events in `shopify_webhook_events`.
+
+This is a foundation only. It does not register webhook subscriptions in Shopify and does not update the UI in real time.
+
+## Authentication and Email
+
+- Laravel Breeze handles email/password login.
+- Roles are `super_admin` and `coworker`.
+- Super admins can invite coworkers by email.
+- Mailgun sends coworker invite and password reset emails.
+- Emails are queued through Redis.
+
+On Windows, process queued emails with:
+
+```shell
+cd web
 php artisan queue:work redis --queue=default --tries=3 --timeout=120
-
-- **What it is:** Queue dashboard for Redis; shows pending, completed, and failed jobs.
-- **URL:** `/horizon`. You must be logged in.
-- **Access:** Controlled by the `viewHorizon` gate in `app/Providers/HorizonServiceProvider.php` (allowlisted users in non-local environments).
-- **Retention:** See [Logs, retention & scheduled tasks](#logs-retention--scheduled-tasks).
-- **Config:** `web/config/horizon.php`.
-
-### Running the queue
-
-Redis must be running. To process queued jobs (including email), run from `web/`:
-
-```shell
-php artisan horizon
 ```
 
-### Email queue support
+## Debugging and Logging
 
-- The app sends two transactional emails (password reset, coworker invite); they are queued with Redis and processed by Horizon (`ShouldQueue` notifications).
-- **Local tunnel note:** Reset links must use a publicly reachable URL. If a link fails, verify the generated email link host.
+- Telescope: `/telescope`
+- Horizon: `/horizon`
+- Activity logs: `activity_log` table
 
-### Email flows
+Telescope and Horizon are protected by allowlisted gates in:
 
-- **Coworker access:** A coworker can use the app only after a `super_admin` invites them. The super_admin sends an invite email; the coworker sets up their account (and password) via the link in that email.
-- **Password reset:** An active user can request a password reset; the reset link is sent by email (queued and processed by Horizon).
+- `web/app/Providers/TelescopeServiceProvider.php`
+- `web/app/Providers/HorizonServiceProvider.php`
 
-## Laravel Telescope
+## Database Tables
 
-- **What it is:** Debugging and monitoring dashboard (requests, exceptions, logs, queries, queued jobs).
-- **URL:** `/telescope`. You must be logged in.
-- **Access:** Controlled by the `viewTelescope` gate in `app/Providers/TelescopeServiceProvider.php`.
-- **Enable/disable:** `TELESCOPE_ENABLED=true` or `false` in `web/.env`. When `false`, no data is recorded.
-- **What’s recorded:** In `local` and `development`, all entries are stored. In production, the same applies; sensitive data (cookies, CSRF token) is hidden outside local/development.
-- **Retention:** Entries are pruned daily by the scheduler. See [Logs, retention & scheduled tasks](#logs-retention--scheduled-tasks) for how long we keep data.
-- **Config:** `web/config/telescope.php`.
+Current local database tables:
 
-## Spatie Activity Log
+| Table                    | Purpose                                  |
+| ------------------------ | ---------------------------------------- |
+| `activity_log`           | Spatie activity log records.             |
+| `failed_jobs`            | Failed queue jobs.                       |
+| `migrations`             | Laravel migration history.               |
+| `password_reset_tokens`  | Password reset tokens.                   |
+| `sessions`               | Shopify/app session data.                |
+| `shop_user`              | Relationship between shops and users.    |
+| `shopify_webhook_events` | Stored webhook foundation/test events.   |
+| `shops`                  | Connected shop records.                  |
+| `sqlite_sequence`        | SQLite internal auto-increment tracking. |
+| `telescope_entries`      | Telescope debug entries.                 |
+| `telescope_entries_tags` | Telescope entry tags.                    |
+| `telescope_monitoring`   | Telescope watched tags/monitoring.       |
+| `users`                  | App users and roles.                     |
 
-- **What it is:** Logs user and model activity (e.g. who did what, when) to the database.
-- **Where it’s stored:** Database table `activity_log`.
-- **Access:** No dashboard; data is queried via the `Activity` model or your own views/reports.
-- **Enable/disable:** `ACTIVITY_LOGGER_ENABLED=true` or `false` in `web/.env` (see `web/config/activitylog.php`).
-- **Retention:** Old records are removed daily by the scheduler. See [Logs, retention & scheduled tasks](#logs-retention--scheduled-tasks) for how long we keep data.
-- **Config:** `web/config/activitylog.php`.
+## Quality Checks
 
-## Logs, retention & scheduled tasks
-
-We limit how long we keep logs and other stored data so the app doesn’t run out of disk or database space. Below is what we keep, for how long, and where it’s configured and may be changed.
-
-### What we keep and for how long
-
-| Data                                                                | Kept for                                                                  | Where to change it                                                                                                |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| **Laravel log files** (`storage/logs/`)                             | 30 days                                                                   | `web/config/logging.php` → `daily` channel, `days`                                                                |
-| **Spatie activity log** (DB table `activity_log`)                   | 2 years                                                                   | `web/config/activitylog.php` → `delete_records_older_than_days`                                                   |
-| **Telescope entries** (DB)                                          | 30 days                                                                   | `web/routes/console.php` → `telescope:prune` (hours), or `web/config/telescope.php` if `prune_hours` is set there |
-| **Horizon job lists** (Redis; recent/completed/failed in dashboard) | 30 days                                                                   | `web/config/horizon.php` → `trim` (values are in minutes)                                                         |
-| **Shopify sessions** (DB table `sessions`)                          | Expired sessions are removed; sessions not updated in 30 days are removed | `web/routes/console.php` → “Shopify sessions cleanup” closure                                                     |
-| **Failed jobs** (DB table `failed_jobs`)                            | 30 days                                                                   | `web/routes/console.php` → “Failed jobs cleanup” closure                                                          |
-
-### How cleanup runs
-
-Cleanup is done by the **Laravel scheduler** (defined in `web/routes/console.php`). The scheduler runs:
-
-- **Telescope prune** – daily
-- **Activity log clean** – daily
-- **Shopify sessions cleanup** – daily
-- **Failed jobs cleanup** – daily
-
-Laravel’s **log files** are rotated automatically when the app writes logs (one file per day); no scheduled command is used for that.
-
-### Checking what’s scheduled
-
-To see which tasks are scheduled and when they run:
+Run linting from `web`:
 
 ```shell
-cd web
-php artisan schedule:list
-```
-
-## Known constraints and limitations
-
-- **Single store:** The app is currently built for one Shopify store and can be upscaled later for multi-store if needed.
-
-## Linting
-
-The project uses PHP_CodeSniffer (PSR-12). Before pushing, run from `web/`:
-
-```shell
-cd web
 composer lint
 ```
 
-Fix any reported issues so CI passes. Some violations can be auto-fixed with:
+The GitHub Actions CI workflow also runs `composer lint` on push and pull request using PHP 8.4.
+
+Run backend tests locally from `web`:
 
 ```shell
-./vendor/bin/phpcbf --standard=PSR12 app routes
-```
-
-## Backend tests
-
-The backend feature tests cover protected routes, authenticated order endpoints, friendly error messages, missing integration data, activity logging, and Telescope access gates.
-
-Run the PHPUnit test suite from `web/`:
-
-```shell
-cd web
 php artisan test
 ```
 
-The tests use an in-memory SQLite database and fake external API responses, so they do not call real Shopify, Webshipper, or Business Central services.
+The tests use in-memory SQLite and fake external API responses. They do not call real Shopify, WS or BC services.
+
+## Known Limitations
+
+- The app is built for one Shopify development store.
+- Shopify is the only active external data source.
+- WS and BC are not live integrations.
+- True Shopify pickup orders are not seeded.
+- Webhooks are implemented as a receiver foundation, not real-time synchronization.
+- The project is a bachelor MVP only.
