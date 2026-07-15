@@ -12,6 +12,6 @@
     "info": "shopify app info"
   },
   "dependencies": {
-    "@shopify/cli": "^3.59.0"
+    "@shopify/cli": "^4.5.1"
   }
 }
